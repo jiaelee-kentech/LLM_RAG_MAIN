@@ -1,0 +1,474 @@
+# RAG System Implementation Guidelines
+
+This rule provides technical implementation guidelines specific to our Advanced Multi-Strategy RAG (AMS-RAG) research project. Follow these patterns for consistent, high-quality RAG system development.
+
+## 🏗️ RAG System Architecture
+
+### Core Pipeline Pattern
+All RAG systems must follow this standardized interface:
+
+```python
+class BaseRAGSystem:
+    def __init__(self, retriever, reranker, data_loader, llm_provider, **kwargs):
+        """Standard RAG system initialization."""
+        pass
+    
+    def run(self, query: str, return_details: bool = False) -> Union[str, Tuple[str, Dict]]:
+        """Execute the complete RAG pipeline."""
+        pass
+    
+    def get_config(self) -> Dict[str, Any]:
+        """Return system configuration for reproducibility."""
+        pass
+```
+
+### Implementation Examples
+- Baseline: [vanilla_rag.py](mdc:src/modules/vanilla_rag.py)
+- Advanced: [proposed_rag.py](mdc:src/modules/proposed_rag.py)
+- Evaluation: [evaluation.py](mdc:src/modules/evaluation.py)
+
+## 🔍 Retrieval System Standards
+
+### FAISS Integration
+```python
+import faiss
+from sentence_transformers import SentenceTransformer
+
+class Retriever:
+    def __init__(self, index_path: str, model_name: str = "all-MiniLM-L6-v2"):
+        """Initialize FAISS retriever with sentence transformer."""
+        self.index = faiss.read_index(index_path)
+        self.encoder = SentenceTransformer(model_name)
+    
+    def retrieve(self, query: str, top_k: int = 10) -> List[Dict]:
+        """Retrieve documents with similarity scores."""
+        query_vector = self.encoder.encode([query])
+        scores, indices = self.index.search(query_vector, top_k)
+        
+        return [
+            {"doc_id": int(idx), "score": float(score)}
+            for idx, score in zip(indices[0], scores[0])
+        ]
+```
+
+### Document Processing Standards
+Reference: [data_loader.py](mdc:src/modules/data_loader.py)
+
+```python
+class DocumentLoader:
+    def __init__(self, documents_path: str):
+        """Load and manage document collection."""
+        self.documents = self._load_documents(documents_path)
+        self._validate_document_format()
+    
+    def _validate_document_format(self):
+        """Ensure all documents have required fields."""
+        required_fields = ["id", "text", "title"]
+        for doc_id, doc in self.documents.items():
+            for field in required_fields:
+                assert field in doc, f"Document {doc_id} missing field: {field}"
+```
+
+## 🤖 LLM Integration Patterns
+
+### Multi-Provider Support
+Use the LLM factory pattern: [llm_factory.py](mdc:src/modules/llm_factory.py)
+
+```python
+from src.modules.llm_factory import LLMFactory
+
+# Standardized LLM initialization
+llm_provider = LLMFactory.create_provider(
+    provider_type="openai",  # or "gemini", "claude", "huggingface"
+    model_name="gpt-4",
+    api_key=Settings.OPENAI_API_KEY
+)
+
+# Consistent generation interface
+response = llm_provider.generate(
+    prompt=prompt,
+    temperature=0.3,
+    max_tokens=200
+)
+```
+
+### Prompt Engineering Standards
+```python
+def create_rag_prompt(question: str, context: str, system_type: str = "vanilla") -> str:
+    """Create standardized RAG prompts."""
+    base_prompt = f"""Answer the following question using the provided context.
+Be concise and accurate.
+
+Context: {context}
+
+Question: {question}
+
+Answer:"""
+    
+    if system_type == "proposed":
+        # Add additional instructions for proposed system
+        base_prompt = f"""Answer the following question using the provided context.
+Extract the most relevant information and provide a concise, accurate answer.
+Focus on the key facts that directly answer the question.
+
+Context: {context}
+
+Question: {question}
+
+Answer:"""
+    
+    return base_prompt
+```
+
+## 📊 Advanced RAG Techniques
+
+### Multi-Paraphrase Generation
+```python
+def generate_diverse_paraphrases(self, query: str, num_paraphrases: int = 5) -> List[str]:
+    """Generate diverse paraphrases using semantic filtering."""
+    paraphrases = [query]  # Always include original
+    
+    for attempt in range(num_paraphrases * 2):  # More attempts for diversity
+        prompt = f"""Generate a different way to ask this question.
+Use different words and sentence structure while keeping the same meaning.
+
+Original: {query}
+
+Paraphrase:"""
+        
+        candidate = self.llm_provider.generate(prompt, temperature=0.8)
+        
+        if self._is_semantically_diverse(candidate, paraphrases):
+            paraphrases.append(candidate)
+            
+        if len(paraphrases) >= num_paraphrases:
+            break
+    
+    return paraphrases
+```
+
+### Reciprocal Rank Fusion (RRF)
+```python
+def reciprocal_rank_fusion(self, query_results: Dict[str, List[Dict]], k: int = 60) -> List[Dict]:
+    """Combine retrieval results using RRF scoring."""
+    doc_scores = defaultdict(float)
+    
+    for query, results in query_results.items():
+        for rank, result in enumerate(results):
+            doc_id = result['doc_id']
+            rrf_score = 1.0 / (k + rank + 1)
+            doc_scores[doc_id] += rrf_score
+    
+    # Sort by combined score
+    ranked_docs = sorted(doc_scores.items(), key=lambda x: x[1], reverse=True)
+    
+    return [
+        {"doc_id": doc_id, "score": score, "fusion_method": "rrf"}
+        for doc_id, score in ranked_docs
+    ]
+```
+
+### Multi-Generation Voting
+```python
+def generate_with_voting(self, query: str, context: str, num_generations: int = 3) -> Dict:
+    """Generate multiple answers and select via voting."""
+    answers = []
+    
+    for i in range(num_generations):
+        temperature = np.random.uniform(0.3, 0.8)  # Vary temperature for diversity
+        
+        prompt = self.create_rag_prompt(query, context)
+        answer = self.llm_provider.generate(prompt, temperature=temperature)
+        
+        # Extract concise answer
+        extracted = self.extract_answer(query, answer)
+        answers.append(extracted)
+    
+    # Find most common answer
+    answer_counts = Counter(answers)
+    best_answer, count = answer_counts.most_common(1)[0]
+    confidence = count / len(answers)
+    
+    return {
+        "answer": best_answer,
+        "confidence": confidence,
+        "vote_distribution": dict(answer_counts),
+        "all_answers": answers
+    }
+```
+
+## 🎯 Evaluation Framework
+
+### Standard Metrics Implementation
+```python
+class RAGEvaluator:
+    def __init__(self, use_answer_extraction: bool = True):
+        self.use_answer_extraction = use_answer_extraction
+    
+    def evaluate_comprehensive(self, rag_system, dataset, max_samples: int = 100):
+        """Comprehensive evaluation with multiple metrics."""
+        results = {
+            "f1_scores": [],
+            "exact_matches": [],
+            "latencies": [],
+            "has_answer_rates": []
+        }
+        
+        for sample in dataset[:max_samples]:
+            start_time = time.time()
+            
+            # Get prediction
+            prediction = rag_system.run(sample["question"])
+            latency = time.time() - start_time
+            
+            # Calculate metrics
+            f1 = self.f1_score_multi(prediction, sample["answers"])
+            em = self.exact_match_multi(prediction, sample["answers"])
+            has_answer = self.has_answer_rate(prediction, sample["answers"])
+            
+            results["f1_scores"].append(f1)
+            results["exact_matches"].append(em)
+            results["latencies"].append(latency)
+            results["has_answer_rates"].append(has_answer)
+        
+        return self._aggregate_results(results)
+```
+
+### Answer Extraction for Better Evaluation
+```python
+def extract_answer(self, question: str, full_response: str) -> str:
+    """Extract concise answer from full response."""
+    # Rule-based extraction patterns
+    patterns = [
+        r"(?:The answer is|Answer:)\s*([^\.]+)",
+        r"(?:is|are|was|were)\s+([^\.]+)",
+        r"(?:capital|located|situated)\s+(?:in|at|of)\s+([^\.]+)",
+    ]
+    
+    for pattern in patterns:
+        match = re.search(pattern, full_response, re.IGNORECASE)
+        if match:
+            return match.group(1).strip()
+    
+    # Fallback to LLM-based extraction
+    extraction_prompt = f"""Extract only the direct answer from this response.
+Return just the answer, not the full sentence.
+
+Question: {question}
+Response: {full_response}
+
+Direct Answer:"""
+    
+    try:
+        extracted = self.llm_provider.generate(extraction_prompt, temperature=0)
+        return extracted.strip()
+    except:
+        return full_response  # Fallback to original
+```
+
+## 🔧 Configuration Management
+
+### Hyperparameter Organization
+```python
+# src/config/rag_config.py
+class RAGConfig:
+    """Centralized RAG system configuration."""
+    
+    # Vanilla RAG settings
+    VANILLA_CONFIG = {
+        "retrieval_top_k": 10,
+        "rerank_top_k": 3,
+        "llm_temperature": 0.3,
+        "max_tokens": 200
+    }
+    
+    # Proposed RAG settings
+    PROPOSED_CONFIG = {
+        "num_paraphrases": 5,
+        "num_generations": 3,
+        "retrieval_top_k": 20,
+        "rerank_top_k": 5,
+        "diversity_threshold": 0.7,
+        "enable_query_decomposition": True,
+        "enable_answer_extraction": True
+    }
+    
+    # Evaluation settings
+    EVAL_CONFIG = {
+        "min_samples_quick": 20,
+        "min_samples_validation": 100,
+        "min_samples_final": 1000,
+        "required_metrics": ["F1", "EM", "latency", "has_answer"]
+    }
+```
+
+### Environment-Specific Settings
+Reference: [settings.py](mdc:src/config/settings.py)
+
+```python
+# Load API keys from environment
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
+
+# Model configurations
+DEFAULT_MODELS = {
+    "openai": "gpt-4",
+    "gemini": "gemini-pro",
+    "claude": "claude-3-opus"
+}
+```
+
+## 📈 Performance Optimization
+
+### Caching Strategies
+```python
+from functools import lru_cache
+import pickle
+
+class CachedRetriever:
+    def __init__(self, cache_size: int = 1000):
+        self.cache_size = cache_size
+        self._embedding_cache = {}
+    
+    @lru_cache(maxsize=1000)
+    def retrieve_cached(self, query: str, top_k: int) -> List[Dict]:
+        """Cache retrieval results for repeated queries."""
+        return self.retrieve(query, top_k)
+    
+    def cache_embeddings(self, texts: List[str]):
+        """Pre-compute and cache embeddings for common queries."""
+        for text in texts:
+            if text not in self._embedding_cache:
+                embedding = self.encoder.encode([text])[0]
+                self._embedding_cache[text] = embedding
+```
+
+### Async Processing
+```python
+import asyncio
+import aiohttp
+
+async def generate_paraphrases_async(self, queries: List[str]) -> List[List[str]]:
+    """Generate paraphrases asynchronously for better performance."""
+    tasks = [
+        self.generate_paraphrase_single(query) 
+        for query in queries
+    ]
+    return await asyncio.gather(*tasks)
+```
+
+## 🧪 Testing Standards
+
+### Unit Test Examples
+```python
+# tests/test_proposed_rag.py
+def test_paraphrase_diversity():
+    """Test that paraphrases are semantically diverse."""
+    rag = ProposedRAGSystem(...)
+    paraphrases = rag.generate_diverse_paraphrases("What is machine learning?")
+    
+    # Test basic requirements
+    assert len(paraphrases) >= 2
+    assert "What is machine learning?" in paraphrases
+    
+    # Test diversity
+    similarities = []
+    for i, p1 in enumerate(paraphrases):
+        for j, p2 in enumerate(paraphrases[i+1:], i+1):
+            sim = cosine_similarity(encode(p1), encode(p2))
+            similarities.append(sim)
+    
+    avg_similarity = np.mean(similarities)
+    assert avg_similarity < 0.8  # Ensure diversity
+```
+
+### Integration Tests
+```python
+def test_end_to_end_rag_pipeline():
+    """Test complete RAG pipeline with sample data."""
+    # Setup
+    rag = ProposedRAGSystem(...)
+    test_question = "What is the capital of France?"
+    
+    # Execute
+    answer = rag.run(test_question)
+    
+    # Verify
+    assert isinstance(answer, str)
+    assert len(answer) > 0
+    assert "paris" in answer.lower()
+```
+
+## 📚 Research Context Integration
+
+### Experimental Tracking
+```python
+def run_experiment(config: Dict, dataset: str, experiment_name: str):
+    """Run standardized experiment with full tracking."""
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    exp_dir = f"experiments/{timestamp}_{experiment_name}"
+    
+    # Save configuration
+    save_config(config, f"{exp_dir}/config.json")
+    
+    # Run evaluation
+    results = evaluate_system(config, dataset)
+    
+    # Save results
+    save_results(results, f"{exp_dir}/results.json")
+    
+    # Generate report
+    generate_report(results, f"{exp_dir}/report.md")
+    
+    return results
+```
+
+### Baseline Comparison
+```python
+def compare_systems(vanilla_config: Dict, proposed_config: Dict, datasets: List[str]):
+    """Compare vanilla and proposed systems across datasets."""
+    comparison_results = {}
+    
+    for dataset in datasets:
+        vanilla_results = evaluate_system(vanilla_config, dataset)
+        proposed_results = evaluate_system(proposed_config, dataset)
+        
+        comparison_results[dataset] = {
+            "vanilla": vanilla_results,
+            "proposed": proposed_results,
+            "improvement": calculate_improvement(vanilla_results, proposed_results)
+        }
+    
+    return comparison_results
+```
+
+## 🎯 Research Publication Readiness
+
+### Documentation Standards
+- Every algorithm must have mathematical notation in docstrings
+- All hyperparameters must be justified in comments
+- Failure cases and limitations must be documented
+- Performance characteristics must be measured and reported
+
+### Code Quality Checklist
+- [ ] Type hints on all functions
+- [ ] Comprehensive docstrings with examples
+- [ ] Error handling for edge cases
+- [ ] Performance logging and monitoring
+- [ ] Unit tests for all core functions
+- [ ] Integration tests for full pipelines
+- [ ] Configuration externalization
+- [ ] Reproducibility guarantees
+
+### Final Verification
+Before submission, ensure:
+- All experiments are reproducible from config files
+- Code passes linting and type checking
+- All claims in paper are backed by verifiable code
+- Performance benchmarks are documented
+- Ethical considerations are addressed
+
+---
+
+These implementation guidelines ensure our RAG research code meets the highest standards for academic publication while maintaining engineering excellence and reproducibility.

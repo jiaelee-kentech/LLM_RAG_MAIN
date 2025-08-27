@@ -1,0 +1,323 @@
+---
+description: 
+globs: 
+alwaysApply: false
+---
+# AI Research Coding Standards for Top-Tier Conference Publications
+
+This project implements Advanced Multi-Strategy RAG (AMS-RAG) systems for academic research publication. All code must meet the highest standards for **reproducibility**, **transparency**, and **methodological rigor** expected at top AI conferences (NeurIPS, ICML, ICLR, ACL, EMNLP).
+
+## 🎯 Research Quality Principles
+
+### Core Research Values
+- **Reproducibility**: Every experiment must be fully reproducible with clear instructions
+- **Transparency**: All methodological choices must be documented and justified
+- **Rigor**: Statistical significance testing and proper evaluation protocols required
+- **Fairness**: Balanced evaluation across multiple datasets and metrics
+- **Innovation**: Novel contributions clearly identified and validated
+
+### Academic Integrity
+- Proper attribution of existing work and methodologies
+- Clear distinction between baseline reproductions and novel contributions
+- Honest reporting of limitations and failure cases
+- Ethical considerations for data usage and model deployment
+
+## 🏗️ Architecture & Design Patterns
+
+### Core System Components
+The project follows a modular research architecture:
+
+```
+src/modules/           # Core algorithmic implementations
+├── vanilla_rag.py     # Baseline system (reproduce existing work)
+├── proposed_rag.py    # Novel AMS-RAG system (our contribution)
+├── retrieval.py       # FAISS-based document retrieval
+├── evaluation.py      # Comprehensive evaluation framework
+└── llm_factory.py     # Multi-provider LLM interface
+
+src/config/            # Configuration management
+├── settings.py        # Environment and API configurations
+└── model_paths.py     # Model and dataset path definitions
+
+experiments/           # Experimental results and analysis
+└── [timestamp]_*/     # Timestamped experiment directories
+```
+
+### Module Design Standards
+- **Single Responsibility**: Each module handles one algorithmic component
+- **Interface Consistency**: All RAG systems implement common interface
+- **Configuration Driven**: Hyperparameters externalized to config files
+- **Provider Abstraction**: Support multiple LLM providers (OpenAI, Gemini, Claude)
+
+### Key Reference Files
+- Core implementation: [proposed_rag.py](mdc:src/modules/proposed_rag.py)
+- Evaluation framework: [evaluation.py](mdc:src/modules/evaluation.py)
+- System overview: [FINAL_SYSTEM_OVERVIEW.md](mdc:src/FINAL_SYSTEM_OVERVIEW.md)
+- Research findings: [최종_실험_결과_보고서.md](mdc:docs/최종_실험_결과_보고서.md)
+
+## 🔬 Experimental Design Standards
+
+### Evaluation Protocol
+All experiments must follow rigorous evaluation standards:
+
+```python
+# Standard evaluation metrics for RAG systems
+REQUIRED_METRICS = ["F1", "EM", "BLEU", "ROUGE", "latency", "has_answer"]
+
+# Minimum sample sizes for statistical significance
+MIN_SAMPLES = {
+    "quick_test": 20,      # Development/debugging
+    "validation": 100,     # Hyperparameter tuning
+    "final_eval": 1000     # Publication results
+}
+
+# Multiple dataset evaluation required
+STANDARD_DATASETS = ["squad_v2", "natural_questions", "ms_marco"]
+```
+
+### Hyperparameter Management
+- Use systematic grid search or Bayesian optimization
+- Document all hyperparameter choices with justification
+- Report sensitivity analysis for key parameters
+- Maintain reproducible random seeds
+
+### Statistical Reporting
+- Report mean ± standard deviation across multiple runs
+- Include confidence intervals for key metrics
+- Perform significance testing when comparing systems
+- Document all experimental conditions and environment details
+
+## 📝 Documentation Standards
+
+### Code Documentation
+Every function and class must include comprehensive docstrings:
+
+```python
+def generate_diverse_paraphrases(self, query: str) -> List[str]:
+    """
+    Generate semantically diverse paraphrases for improved retrieval coverage.
+    
+    This method implements the multi-paraphrase generation component of AMS-RAG,
+    using LLM-based generation with diversity filtering via semantic similarity.
+    
+    Args:
+        query: Original user question/query string
+        
+    Returns:
+        List of diverse paraphrases including the original query
+        
+    Note:
+        Diversity is controlled by self.diversity_threshold (default: 0.7).
+        Higher values increase diversity but may reduce semantic similarity.
+        
+    References:
+        - Query expansion techniques: [Paper reference]
+        - Semantic diversity filtering: [Paper reference]
+    """
+```
+
+### Experimental Documentation
+- Document all design decisions and their rationale
+- Include failure cases and limitations analysis
+- Provide complete reproduction instructions
+- Reference related work and theoretical foundations
+
+### Research Context
+Reference the research overview: [comprehensive_experiment_analysis.md](mdc:docs/comprehensive_experiment_analysis.md)
+
+## 🧪 Implementation Standards
+
+### Code Quality Requirements
+
+#### Type Safety and Error Handling
+```python
+from typing import List, Dict, Tuple, Optional, Any, Union
+import logging
+
+# All public functions must have type hints
+def run(self, query: str, return_details: bool = False) -> Union[str, Tuple[str, Dict]]:
+    """Execute complete RAG pipeline with optional detailed return."""
+    try:
+        # Implementation with proper error handling
+        result = self._process_query(query)
+        return result
+    except Exception as e:
+        logging.error(f"RAG pipeline failed for query '{query}': {e}")
+        raise
+```
+
+#### Performance Monitoring
+```python
+def run(self, query: str) -> str:
+    start_time = time.time()
+    # Process query
+    latency = time.time() - start_time
+    
+    # Log performance metrics
+    logging.info(f"Query processed in {latency:.3f}s")
+    return result
+```
+
+#### Configuration Management
+All settings centralized in [settings.py](mdc:src/config/settings.py):
+```python
+from src.config.settings import Settings
+
+# Use environment variables for API keys
+api_key = Settings.OPENAI_API_KEY
+model = Settings.DEFAULT_MODELS["openai"]
+```
+
+### Algorithm Implementation Guidelines
+
+#### Multi-Strategy RAG Components
+The core AMS-RAG system includes these validated components:
+
+1. **Multi-Paraphrase Generation**: Generate 3-7 diverse query paraphrases
+2. **Reciprocal Rank Fusion (RRF)**: Combine retrieval results with formula: `1/(k + rank + 1)`
+3. **Query Decomposition**: Break complex questions into sub-queries
+4. **Multi-Generation Voting**: Generate multiple answers and select via consensus
+5. **Answer Extraction**: Extract concise answers for better evaluation metrics
+
+#### Baseline Implementation
+Vanilla RAG must be implemented fairly without degradation:
+- Single query retrieval
+- Standard TF-IDF reranking
+- Single generation pass
+- No answer post-processing
+
+## 📊 Data Management Standards
+
+### Dataset Handling
+- Store processed datasets in standardized format: [data_loader.py](mdc:src/modules/data_loader.py)
+- Version control for dataset preprocessing scripts
+- Document data licensing and usage rights
+- Implement data validation checks
+
+### Experiment Tracking
+```python
+# All experiments must be timestamped and traceable
+timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+experiment_dir = f"experiments/{timestamp}_experiment_name"
+os.makedirs(experiment_dir, exist_ok=True)
+
+# Save complete configuration
+config = {
+    "model": model_name,
+    "hyperparameters": hyperparams,
+    "dataset": dataset_info,
+    "environment": system_info
+}
+with open(f"{experiment_dir}/config.json", "w") as f:
+    json.dump(config, f, indent=2)
+```
+
+### Results Management
+Use the result manager: [result_manager.py](mdc:src/utils/result_manager.py) for consistent experiment tracking.
+
+## 🚀 Performance & Optimization
+
+### Efficiency Guidelines
+- Profile critical paths and optimize bottlenecks
+- Implement caching for expensive operations (embeddings, API calls)
+- Use asynchronous processing for parallelizable operations
+- Monitor memory usage for large document collections
+
+### Scalability Considerations
+- Design for multiple datasets and evaluation scales
+- Support distributed evaluation for large experiments
+- Implement progress tracking and resumable experiments
+- Memory-efficient document loading and indexing
+
+## 🔄 Reproducibility Standards
+
+### Environment Management
+```bash
+# Pin all dependencies with exact versions
+pip freeze > requirements.txt
+
+# Document Python version and key system dependencies
+python --version  # Document in README
+```
+
+### Seed Management
+```python
+import random
+import numpy as np
+import torch
+
+def set_reproducible_seeds(seed: int = 42):
+    """Set seeds for reproducible experiments."""
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+```
+
+### Experiment Versioning
+- Git tag all major experimental milestones
+- Include git commit hash in experiment metadata
+- Archive complete environment specifications
+- Document all external dependencies and versions
+
+## 🎯 Research Ethics & Best Practices
+
+### Model Usage Guidelines
+- Respect API rate limits and usage policies
+- Document all model versions and providers used
+- Include computational cost analysis in papers
+- Consider environmental impact of large-scale experiments
+
+### Data Ethics
+- Verify dataset licensing for research use
+- Document any data preprocessing or filtering applied
+- Respect privacy considerations in example outputs
+- Include appropriate disclaimers for model limitations
+
+### Reporting Standards
+- Report negative results and failed approaches
+- Include statistical significance testing
+- Document all baseline implementations fairly
+- Provide complete experimental details for reproduction
+
+## 📈 Continuous Integration
+
+### Testing Requirements
+```python
+# All core modules must have unit tests
+def test_paraphrase_generation():
+    """Test diverse paraphrase generation."""
+    rag = ProposedRAGSystem(...)
+    paraphrases = rag.generate_diverse_paraphrases("What is AI?")
+    
+    assert len(paraphrases) >= 2
+    assert "What is AI?" in paraphrases  # Original included
+    # Test diversity constraints
+```
+
+### Code Review Checklist
+- [ ] All functions have proper type hints and docstrings
+- [ ] Experimental configurations are externalized
+- [ ] Results are saved with complete metadata
+- [ ] Error handling covers edge cases
+- [ ] Performance metrics are logged appropriately
+- [ ] Code follows research reproducibility standards
+
+## 🌟 Publication Readiness
+
+### Code Release Standards
+- Clean, well-documented code suitable for public release
+- Comprehensive README with reproduction instructions
+- Example usage scripts and notebooks
+- Performance benchmarks and baseline comparisons
+
+### Paper Integration
+- Code structure aligns with paper methodology sections
+- All claims in paper are backed by verifiable code
+- Supplementary materials include complete experimental details
+- Released code enables full reproduction of paper results
+
+---
+
+**Remember**: This is research code destined for publication at top AI conferences. Every line of code, every experimental choice, and every documentation decision reflects on the quality and credibility of the research. Maintain the highest standards of scientific rigor and engineering excellence.

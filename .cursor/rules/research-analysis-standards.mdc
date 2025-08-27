@@ -1,0 +1,594 @@
+# Research Analysis & Publication Standards
+
+Guidelines for analyzing experimental results, creating visualizations, and preparing research findings for top-tier AI conference publication. This rule ensures rigorous analysis and presentation of our AMS-RAG research.
+
+## 📊 Experimental Analysis Framework
+
+### Statistical Analysis Requirements
+All experimental results must meet rigorous statistical standards:
+
+```python
+import scipy.stats as stats
+import numpy as np
+from typing import Dict, List, Tuple
+
+def analyze_experimental_results(baseline_scores: List[float], 
+                                proposed_scores: List[float],
+                                alpha: float = 0.05) -> Dict:
+    """Comprehensive statistical analysis of experimental results."""
+    
+    # Basic statistics
+    baseline_stats = {
+        "mean": np.mean(baseline_scores),
+        "std": np.std(baseline_scores),
+        "median": np.median(baseline_scores),
+        "n": len(baseline_scores)
+    }
+    
+    proposed_stats = {
+        "mean": np.mean(proposed_scores),
+        "std": np.std(proposed_scores),
+        "median": np.median(proposed_scores),
+        "n": len(proposed_scores)
+    }
+    
+    # Statistical significance testing
+    t_stat, p_value = stats.ttest_ind(proposed_scores, baseline_scores)
+    
+    # Effect size (Cohen's d)
+    pooled_std = np.sqrt(((len(baseline_scores) - 1) * baseline_stats["std"]**2 + 
+                          (len(proposed_scores) - 1) * proposed_stats["std"]**2) / 
+                         (len(baseline_scores) + len(proposed_scores) - 2))
+    cohens_d = (proposed_stats["mean"] - baseline_stats["mean"]) / pooled_std
+    
+    # Confidence intervals
+    baseline_ci = stats.t.interval(1-alpha, baseline_stats["n"]-1, 
+                                   baseline_stats["mean"], 
+                                   baseline_stats["std"]/np.sqrt(baseline_stats["n"]))
+    
+    proposed_ci = stats.t.interval(1-alpha, proposed_stats["n"]-1,
+                                   proposed_stats["mean"],
+                                   proposed_stats["std"]/np.sqrt(proposed_stats["n"]))
+    
+    return {
+        "baseline": baseline_stats,
+        "proposed": proposed_stats,
+        "statistical_test": {
+            "t_statistic": t_stat,
+            "p_value": p_value,
+            "significant": p_value < alpha,
+            "alpha": alpha
+        },
+        "effect_size": {
+            "cohens_d": cohens_d,
+            "interpretation": interpret_cohens_d(cohens_d)
+        },
+        "confidence_intervals": {
+            "baseline": baseline_ci,
+            "proposed": proposed_ci
+        }
+    }
+```
+
+### Multi-Dataset Analysis
+Reference our comprehensive analysis: [comprehensive_experiment_analysis.md](mdc:docs/comprehensive_experiment_analysis.md)
+
+```python
+def multi_dataset_analysis(results: Dict[str, Dict]) -> Dict:
+    """Analyze results across multiple datasets for generalization claims."""
+    
+    datasets = list(results.keys())
+    metrics = ["F1", "EM", "latency"]
+    
+    analysis = {
+        "per_dataset": {},
+        "aggregated": {},
+        "consistency": {}
+    }
+    
+    for dataset in datasets:
+        baseline = results[dataset]["vanilla"]
+        proposed = results[dataset]["proposed"]
+        
+        # Per-dataset analysis
+        analysis["per_dataset"][dataset] = analyze_experimental_results(
+            baseline["F1"], proposed["F1"]
+        )
+        
+        # Calculate relative improvement
+        improvement = {
+            "F1_improvement": (proposed["F1_mean"] - baseline["F1_mean"]) / baseline["F1_mean"],
+            "EM_improvement": (proposed["EM_mean"] - baseline["EM_mean"]) / baseline["EM_mean"],
+            "latency_overhead": (proposed["latency_mean"] - baseline["latency_mean"]) / baseline["latency_mean"]
+        }
+        analysis["per_dataset"][dataset]["relative_improvement"] = improvement
+    
+    # Cross-dataset consistency analysis
+    f1_improvements = [analysis["per_dataset"][d]["relative_improvement"]["F1_improvement"] 
+                       for d in datasets]
+    
+    analysis["consistency"] = {
+        "f1_improvement_variance": np.var(f1_improvements),
+        "consistent_improvement": all(imp > 0 for imp in f1_improvements),
+        "average_improvement": np.mean(f1_improvements)
+    }
+    
+    return analysis
+```
+
+## 📈 Visualization Standards
+
+### Performance Comparison Charts
+```python
+import matplotlib.pyplot as plt
+import seaborn as sns
+from matplotlib.patches import Rectangle
+
+def create_publication_ready_plots(results: Dict, save_dir: str):
+    """Create publication-quality visualization plots."""
+    
+    # Set publication style
+    plt.style.use('seaborn-v0_8-whitegrid')
+    sns.set_palette("husl")
+    
+    # Figure 1: Multi-metric comparison
+    fig, axes = plt.subplots(2, 2, figsize=(12, 10))
+    fig.suptitle('AMS-RAG vs Vanilla RAG Performance Comparison', fontsize=16, fontweight='bold')
+    
+    metrics = ['F1', 'EM', 'Latency', 'Has_Answer']
+    datasets = list(results.keys())
+    
+    for idx, metric in enumerate(metrics):
+        ax = axes[idx//2, idx%2]
+        
+        vanilla_scores = [results[d]['vanilla'][f'{metric.lower()}_mean'] for d in datasets]
+        proposed_scores = [results[d]['proposed'][f'{metric.lower()}_mean'] for d in datasets]
+        
+        x = np.arange(len(datasets))
+        width = 0.35
+        
+        bars1 = ax.bar(x - width/2, vanilla_scores, width, label='Vanilla RAG', alpha=0.8)
+        bars2 = ax.bar(x + width/2, proposed_scores, width, label='AMS-RAG', alpha=0.8)
+        
+        # Add value labels on bars
+        for bar in bars1 + bars2:
+            height = bar.get_height()
+            ax.text(bar.get_x() + bar.get_width()/2., height,
+                   f'{height:.3f}', ha='center', va='bottom', fontsize=10)
+        
+        ax.set_xlabel('Dataset')
+        ax.set_ylabel(metric)
+        ax.set_title(f'{metric} Comparison')
+        ax.set_xticks(x)
+        ax.set_xticklabels(datasets, rotation=45)
+        ax.legend()
+        ax.grid(True, alpha=0.3)
+    
+    plt.tight_layout()
+    plt.savefig(f'{save_dir}/performance_comparison.png', dpi=300, bbox_inches='tight')
+    plt.savefig(f'{save_dir}/performance_comparison.pdf', bbox_inches='tight')
+    
+    # Figure 2: Statistical significance visualization
+    create_significance_plot(results, save_dir)
+    
+    # Figure 3: Hyperparameter sensitivity analysis
+    create_hyperparameter_heatmap(results, save_dir)
+```
+
+### Error Analysis Visualization
+```python
+def create_error_analysis_plots(detailed_results: List[Dict], save_dir: str):
+    """Create plots for error analysis and failure case investigation."""
+    
+    # Categorize questions by difficulty/type
+    question_types = categorize_questions(detailed_results)
+    
+    # Performance by question type
+    fig, ax = plt.subplots(figsize=(10, 6))
+    
+    types = list(question_types.keys())
+    vanilla_f1 = [np.mean([r['vanilla_f1'] for r in question_types[t]]) for t in types]
+    proposed_f1 = [np.mean([r['proposed_f1'] for r in question_types[t]]) for t in types]
+    
+    x = np.arange(len(types))
+    width = 0.35
+    
+    ax.bar(x - width/2, vanilla_f1, width, label='Vanilla RAG', alpha=0.8)
+    ax.bar(x + width/2, proposed_f1, width, label='AMS-RAG', alpha=0.8)
+    
+    ax.set_xlabel('Question Type')
+    ax.set_ylabel('F1 Score')
+    ax.set_title('Performance by Question Type')
+    ax.set_xticks(x)
+    ax.set_xticklabels(types, rotation=45)
+    ax.legend()
+    
+    plt.tight_layout()
+    plt.savefig(f'{save_dir}/error_analysis.png', dpi=300, bbox_inches='tight')
+    
+    # Error case analysis
+    create_failure_case_analysis(detailed_results, save_dir)
+```
+
+## 📝 Results Documentation Standards
+
+### Experimental Report Template
+Create standardized reports following: [최종_실험_결과_보고서.md](mdc:docs/최종_실험_결과_보고서.md)
+
+```python
+def generate_experimental_report(results: Dict, config: Dict, output_path: str):
+    """Generate comprehensive experimental report."""
+    
+    report = f"""# Experimental Results Report
+
+## Experiment Configuration
+- **Date**: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
+- **System**: {config['system_name']}
+- **Datasets**: {', '.join(config['datasets'])}
+- **Metrics**: {', '.join(config['metrics'])}
+
+## Key Findings
+
+### Performance Summary
+{generate_performance_summary(results)}
+
+### Statistical Analysis
+{generate_statistical_analysis(results)}
+
+### Detailed Results by Dataset
+{generate_dataset_breakdown(results)}
+
+## Methodology
+
+### System Components
+{generate_methodology_section(config)}
+
+### Evaluation Protocol
+{generate_evaluation_protocol(config)}
+
+## Discussion
+
+### Strengths of Proposed Approach
+{generate_strengths_analysis(results)}
+
+### Limitations and Future Work
+{generate_limitations_analysis(results)}
+
+## Reproducibility Information
+{generate_reproducibility_info(config)}
+"""
+    
+    with open(output_path, 'w', encoding='utf-8') as f:
+        f.write(report)
+```
+
+### Performance Summary Generation
+```python
+def generate_performance_summary(results: Dict) -> str:
+    """Generate standardized performance summary."""
+    
+    summary_stats = calculate_aggregate_stats(results)
+    
+    summary = f"""
+**Overall Performance Improvements:**
+- F1 Score: {summary_stats['f1_improvement_mean']:.1%} ± {summary_stats['f1_improvement_std']:.1%}
+- Exact Match: {summary_stats['em_improvement_mean']:.1%} ± {summary_stats['em_improvement_std']:.1%}
+- Latency Overhead: {summary_stats['latency_overhead_mean']:.1f}x ± {summary_stats['latency_overhead_std']:.1f}x
+
+**Statistical Significance:**
+- Datasets with significant F1 improvement: {summary_stats['significant_datasets']}/{summary_stats['total_datasets']}
+- Average p-value: {summary_stats['average_p_value']:.4f}
+- Average effect size (Cohen's d): {summary_stats['average_cohens_d']:.3f}
+
+**Consistency Across Datasets:**
+- F1 improvement variance: {summary_stats['f1_variance']:.4f}
+- Consistent improvement direction: {summary_stats['consistent_improvement']}
+"""
+    return summary
+```
+
+## 🎯 Hyperparameter Analysis
+
+### Parameter Sensitivity Studies
+Reference: [hyperparameter_analysis_report.md](mdc:docs/hyperparameter_analysis_report.md)
+
+```python
+def hyperparameter_sensitivity_analysis(param_ranges: Dict, 
+                                       evaluation_function,
+                                       fixed_params: Dict) -> Dict:
+    """Comprehensive hyperparameter sensitivity analysis."""
+    
+    sensitivity_results = {}
+    
+    for param_name, param_values in param_ranges.items():
+        param_results = []
+        
+        for value in param_values:
+            # Update configuration
+            config = fixed_params.copy()
+            config[param_name] = value
+            
+            # Run evaluation
+            results = evaluation_function(config)
+            param_results.append({
+                'param_value': value,
+                'f1_score': results['f1_mean'],
+                'latency': results['latency_mean'],
+                'efficiency': results['f1_mean'] / results['latency_mean']
+            })
+        
+        sensitivity_results[param_name] = param_results
+    
+    # Calculate sensitivity metrics
+    for param_name, results in sensitivity_results.items():
+        f1_values = [r['f1_score'] for r in results]
+        sensitivity_results[param_name]['f1_sensitivity'] = np.std(f1_values) / np.mean(f1_values)
+        
+        # Find optimal value
+        efficiency_values = [r['efficiency'] for r in results]
+        best_idx = np.argmax(efficiency_values)
+        sensitivity_results[param_name]['optimal_value'] = results[best_idx]['param_value']
+        
+    return sensitivity_results
+```
+
+### Pareto Frontier Analysis
+```python
+def pareto_frontier_analysis(results: List[Dict]) -> Dict:
+    """Analyze accuracy-latency tradeoffs with Pareto frontier."""
+    
+    # Extract accuracy and latency pairs
+    points = [(r['f1_mean'], r['latency_mean']) for r in results]
+    
+    # Find Pareto frontier
+    pareto_points = []
+    for i, (acc1, lat1) in enumerate(points):
+        is_pareto = True
+        for j, (acc2, lat2) in enumerate(points):
+            if i != j and acc2 >= acc1 and lat2 <= lat1 and (acc2 > acc1 or lat2 < lat1):
+                is_pareto = False
+                break
+        if is_pareto:
+            pareto_points.append((acc1, lat1, i))
+    
+    return {
+        'pareto_points': pareto_points,
+        'pareto_configs': [results[i] for _, _, i in pareto_points],
+        'dominated_points': len(points) - len(pareto_points)
+    }
+```
+
+## 📋 Ablation Studies
+
+### Component Contribution Analysis
+```python
+def ablation_study(base_config: Dict, components: List[str]) -> Dict:
+    """Systematic ablation study of system components."""
+    
+    ablation_results = {}
+    
+    # Full system baseline
+    full_results = evaluate_system(base_config)
+    ablation_results['full_system'] = full_results
+    
+    # Ablate each component
+    for component in components:
+        # Create config without this component
+        ablated_config = base_config.copy()
+        ablated_config[f'enable_{component}'] = False
+        
+        # Evaluate
+        results = evaluate_system(ablated_config)
+        ablation_results[f'without_{component}'] = results
+        
+        # Calculate contribution
+        contribution = {
+            'f1_loss': full_results['f1_mean'] - results['f1_mean'],
+            'em_loss': full_results['em_mean'] - results['em_mean'],
+            'latency_gain': results['latency_mean'] - full_results['latency_mean']
+        }
+        ablation_results[f'without_{component}']['contribution'] = contribution
+    
+    # Rank components by importance
+    importance_ranking = sorted(
+        components,
+        key=lambda c: ablation_results[f'without_{c}']['contribution']['f1_loss'],
+        reverse=True
+    )
+    
+    ablation_results['importance_ranking'] = importance_ranking
+    
+    return ablation_results
+```
+
+## 🔍 Qualitative Analysis
+
+### Error Case Investigation
+```python
+def analyze_failure_cases(detailed_results: List[Dict], 
+                         top_k_failures: int = 20) -> Dict:
+    """Detailed analysis of system failure cases."""
+    
+    # Sort by performance difference (vanilla better than proposed)
+    failures = [r for r in detailed_results 
+                if r['vanilla_f1'] > r['proposed_f1']]
+    failures.sort(key=lambda x: x['vanilla_f1'] - x['proposed_f1'], reverse=True)
+    
+    # Analyze top failures
+    top_failures = failures[:top_k_failures]
+    
+    failure_analysis = {
+        'total_failures': len(failures),
+        'failure_rate': len(failures) / len(detailed_results),
+        'top_failures': top_failures,
+        'failure_patterns': categorize_failure_patterns(top_failures),
+        'common_characteristics': analyze_failure_characteristics(top_failures)
+    }
+    
+    return failure_analysis
+
+def categorize_failure_patterns(failures: List[Dict]) -> Dict:
+    """Categorize common failure patterns."""
+    
+    patterns = {
+        'over_retrieval': [],  # Too many irrelevant documents
+        'paraphrase_drift': [],  # Paraphrases change meaning
+        'extraction_errors': [],  # Answer extraction fails
+        'complex_reasoning': []  # Requires complex reasoning
+    }
+    
+    for failure in failures:
+        # Rule-based pattern detection
+        if failure['num_retrieved_docs'] > 50:
+            patterns['over_retrieval'].append(failure)
+        
+        if failure['paraphrase_similarity'] < 0.5:
+            patterns['paraphrase_drift'].append(failure)
+        
+        # Additional pattern detection logic...
+    
+    return patterns
+```
+
+## 📚 Literature Integration
+
+### Related Work Comparison
+```python
+def compare_with_literature(our_results: Dict, 
+                          literature_baselines: Dict) -> Dict:
+    """Compare our results with published baselines."""
+    
+    comparison = {}
+    
+    for dataset in our_results.keys():
+        if dataset in literature_baselines:
+            lit_baseline = literature_baselines[dataset]
+            our_baseline = our_results[dataset]['vanilla']
+            our_proposed = our_results[dataset]['proposed']
+            
+            comparison[dataset] = {
+                'literature_f1': lit_baseline['f1'],
+                'our_vanilla_f1': our_baseline['f1_mean'],
+                'our_proposed_f1': our_proposed['f1_mean'],
+                'vanilla_vs_literature': our_baseline['f1_mean'] - lit_baseline['f1'],
+                'proposed_vs_literature': our_proposed['f1_mean'] - lit_baseline['f1'],
+                'improvement_over_sota': our_proposed['f1_mean'] - lit_baseline['f1']
+            }
+    
+    return comparison
+```
+
+## 🎓 Publication Preparation
+
+### Table Generation for Papers
+```python
+def generate_latex_results_table(results: Dict) -> str:
+    """Generate LaTeX table for paper publication."""
+    
+    latex_table = r"""
+\begin{table}[t]
+\centering
+\caption{Performance comparison of Vanilla RAG and AMS-RAG across datasets}
+\label{tab:main_results}
+\begin{tabular}{lccccc}
+\toprule
+Dataset & System & F1 & EM & Latency (s) & Improvement \\
+\midrule
+"""
+    
+    for dataset in results.keys():
+        vanilla = results[dataset]['vanilla']
+        proposed = results[dataset]['proposed']
+        
+        improvement = (proposed['f1_mean'] - vanilla['f1_mean']) / vanilla['f1_mean'] * 100
+        
+        latex_table += f"""
+{dataset} & Vanilla RAG & {vanilla['f1_mean']:.3f} & {vanilla['em_mean']:.3f} & {vanilla['latency_mean']:.2f} & -- \\\\
+& AMS-RAG & {proposed['f1_mean']:.3f} & {proposed['em_mean']:.3f} & {proposed['latency_mean']:.2f} & +{improvement:.1f}\% \\\\
+\\midrule
+"""
+    
+    latex_table += r"""
+\bottomrule
+\end{tabular}
+\end{table}
+"""
+    
+    return latex_table
+```
+
+### Key Claims Verification
+```python
+def verify_paper_claims(results: Dict, claims: List[str]) -> Dict:
+    """Verify that all paper claims are supported by experimental evidence."""
+    
+    claim_verification = {}
+    
+    for claim in claims:
+        if "significant improvement" in claim.lower():
+            # Check statistical significance
+            significant_datasets = sum(1 for d in results.values() 
+                                     if d['statistical_test']['p_value'] < 0.05)
+            claim_verification[claim] = {
+                'verified': significant_datasets >= len(results) * 0.8,
+                'evidence': f"{significant_datasets}/{len(results)} datasets show significance"
+            }
+        
+        elif "consistent across datasets" in claim.lower():
+            # Check consistency
+            improvements = [d['relative_improvement']['F1_improvement'] for d in results.values()]
+            all_positive = all(imp > 0 for imp in improvements)
+            claim_verification[claim] = {
+                'verified': all_positive,
+                'evidence': f"All {len(improvements)} datasets show positive improvement"
+            }
+    
+    return claim_verification
+```
+
+## 🔬 Reproducibility Standards
+
+### Complete Experimental Package
+```python
+def create_reproducibility_package(results_dir: str):
+    """Create complete package for result reproduction."""
+    
+    package_contents = {
+        'code/': 'Complete source code with exact versions used',
+        'data/': 'Preprocessed datasets and indices',
+        'configs/': 'All experimental configurations',
+        'results/': 'Raw experimental results and logs',
+        'analysis/': 'Analysis scripts and generated plots',
+        'environment/': 'Conda/pip environment specifications',
+        'README.md': 'Step-by-step reproduction instructions'
+    }
+    
+    # Create reproduction script
+    reproduction_script = """#!/bin/bash
+# Automated reproduction script for AMS-RAG experiments
+
+# 1. Setup environment
+conda env create -f environment.yml
+conda activate ams-rag
+
+# 2. Download and prepare data
+python scripts/prepare_datasets.py
+
+# 3. Run all experiments
+python scripts/run_full_experiment.py --config configs/main_experiment.json
+
+# 4. Generate analysis and plots
+python scripts/generate_analysis.py
+
+echo "Reproduction complete. Results in experiments/reproduction/"
+"""
+    
+    with open(f'{results_dir}/reproduce.sh', 'w') as f:
+        f.write(reproduction_script)
+    
+    os.chmod(f'{results_dir}/reproduce.sh', 0o755)
+```
+
+---
+
+These analysis standards ensure our research meets the highest publication standards while providing transparent, reproducible, and statistically rigorous experimental validation of our AMS-RAG contributions.
